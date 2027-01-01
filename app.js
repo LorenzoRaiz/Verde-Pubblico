@@ -204,7 +204,10 @@ function normalizeRecord(rec, idx = 0) {
         lng: rec && typeof rec.lng === 'number' ? rec.lng : null,
         googleCoords: rec && typeof rec.googleCoords === 'string' ? rec.googleCoords : '',
         gpxLink: rec && typeof rec.gpxLink === 'string' ? rec.gpxLink : '',
-        photos: rec && Array.isArray(rec.photos) ? rec.photos : []
+        photos: rec && Array.isArray(rec.photos) ? rec.photos : [],
+        ultimoIntervento: rec && rec.ultimoIntervento ? String(rec.ultimoIntervento) : '',
+        intervallo: rec && rec.intervallo > 0 ? Number(rec.intervallo) : 0,
+        fattore: rec && rec.fattore ? String(rec.fattore) : ''
     };
 }
 
@@ -1622,6 +1625,7 @@ async function ricevi(snap) {
         renderTable();
         renderMapMarkers();
     }
+    aggiornaCrescita();
 }
 
 auth.onAuthStateChanged(user => {
@@ -1694,3 +1698,110 @@ async function condividiLink(record) {
         alert('Link non creato. Controlla accesso e regole Firebase. ' + e.message);
     }
 }
+
+// ===== CRESCITA ERBA E SEMAFORO AUTOMATICO =====
+const FATTORI = { tempo: 'Tempo', meteo: 'Meteo', misto: 'Tempo & meteo', manuale: 'Manuale' };
+const STAGIONE = [0, 0, .2, .5, .9, 1, .9, .8, .7, .4, .1, 0]; // riserva se manca il meteo
+let globali = JSON.parse(localStorage.getItem('rumo_globali') || 'null') || { intervallo: 30, fattore: 'misto' };
+const cacheMeteo = {};
+const isoOggi = () => new Date().toLocaleDateString('sv-SE');
+
+function meteo(r) {
+    const chiave = `latitude=${(r.lat ?? 46.44).toFixed(2)}&longitude=${(r.lng ?? 11.02).toFixed(2)}`;
+    cacheMeteo[chiave] ??= fetch(`https://api.open-meteo.com/v1/forecast?${chiave}&daily=temperature_2m_mean,precipitation_sum,sunshine_duration&past_days=92&forecast_days=1&timezone=Europe%2FRome`)
+        .then(res => res.json())
+        .then(({ daily: d }) => Object.fromEntries(d.time.map((giorno, i) => {
+            const T = d.temperature_2m_mean[i];
+            const pioggia = d.precipitation_sum.slice(Math.max(0, i - 6), i + 1).reduce((a, b) => a + (b || 0), 0);
+            const caldo = Math.min(1, Math.max(0, (T - 5) / 13)) * (T > 24 ? .7 : 1);
+            const acqua = Math.min(1, .4 + pioggia / 25);
+            const sole = .7 + .3 * Math.min(1, d.sunshine_duration[i] / 36000);
+            return [giorno, caldo * acqua * sole];
+        })))
+        .catch(() => { delete cacheMeteo[chiave]; return {}; });
+    return cacheMeteo[chiave];
+}
+
+async function valuta(r) {
+    const fattore = r.fattore || globali.fattore;
+    if (!r.ultimoIntervento || fattore === 'manuale') return null;
+    const dati = fattore === 'tempo' ? {} : await meteo(r);
+    let giorni = 0, crescita = 0;
+    const g = new Date(r.ultimoIntervento + 'T12:00:00');
+    for (g.setDate(g.getDate() + 1); g.toLocaleDateString('sv-SE') <= isoOggi(); g.setDate(g.getDate() + 1)) {
+        giorni++;
+        crescita += dati[g.toLocaleDateString('sv-SE')] ?? STAGIONE[g.getMonth()];
+    }
+    const valore = { tempo: giorni, meteo: crescita, misto: (giorni + crescita) / 2 }[fattore];
+    return valore / (r.intervallo || globali.intervallo);
+}
+
+async function aggiornaCrescita() {
+    let cambiato = false;
+    for (const r of [...records]) {
+        const q = await valuta(r);
+        if (q === null) continue;
+        const stato = q >= 1 ? 'rosso' : q >= .75 ? 'giallo' : 'verde';
+        if (r.semaforo !== stato) { r.semaforo = stato; cambiato = true; }
+    }
+    if (cambiato) { saveRecords(); renderTable(); renderMapMarkers(); }
+}
+
+const finestra = document.createElement('dialog');
+finestra.className = 'crescita';
+document.body.appendChild(finestra);
+const bottone = document.createElement('button');
+bottone.className = 'btn-crescita';
+bottone.textContent = '🌱 Interventi';
+document.body.appendChild(bottone);
+
+const opzioni = (scelto, predefinito) => (predefinito ? `<option value="">${predefinito}</option>` : '') +
+    Object.entries(FATTORI).map(([v, t]) => `<option value="${v}" ${v === scelto ? 'selected' : ''}>${t}</option>`).join('');
+
+async function apriCrescita() {
+    const quote = await Promise.all(records.map(valuta));
+    finestra.innerHTML = `<h2>Interventi</h2>
+        <fieldset data-id=""><legend>Per tutti i luoghi</legend>
+            <label>Giorni tra interventi <input type="number" min="1" data-k="intervallo" value="${globali.intervallo}"></label>
+            <label>Criterio <select data-k="fattore">${opzioni(globali.fattore)}</select></label>
+        </fieldset>` + records.map((r, i) => `<fieldset data-id="${r.id}"><legend></legend>
+            <label>Ultimo intervento <input type="date" max="${isoOggi()}" data-k="ultimoIntervento" value="${r.ultimoIntervento}"></label>
+            <label>Giorni (vuoto = come tutti) <input type="number" min="1" data-k="intervallo" value="${r.intervallo || ''}"></label>
+            <label>Criterio <select data-k="fattore">${opzioni(r.fattore, 'Come per tutti')}</select></label>
+            <small>${quote[i] === null ? 'Semaforo manuale' : 'Crescita: ' + Math.round(quote[i] * 100) + '%'}</small>
+            <button data-fatto>✓ Fatto oggi</button>
+        </fieldset>`).join('') + '<button data-chiudi>Chiudi</button><small>Meteo: Open-Meteo.com</small>';
+    finestra.querySelectorAll('fieldset[data-id]:not([data-id=""]) legend')
+        .forEach((l, i) => l.textContent = `${records[i].numero} · ${records[i].nome}`);
+    if (!finestra.open) finestra.showModal();
+}
+bottone.onclick = apriCrescita;
+
+async function cambia(id, k, v) {
+    if (k === 'intervallo') v = Math.max(0, Number(v));
+    if (!id) {
+        globali = { ...globali, [k]: v || 30 };
+        localStorage.setItem('rumo_globali', JSON.stringify(globali));
+        try { await firebase.database().ref('impostazioni').set(globali); } catch (e) { console.warn(e); }
+    } else {
+        const r = records.find(x => x.id === id);
+        r[k] = v;
+        if (k === 'ultimoIntervento' && v === isoOggi()) r.semaforo = 'verde';
+        saveRecords(); renderTable(); renderMapMarkers();
+    }
+    await aggiornaCrescita();
+    apriCrescita();
+}
+finestra.onchange = e => cambia(e.target.closest('fieldset').dataset.id, e.target.dataset.k, e.target.value);
+finestra.onclick = e => {
+    if ('fatto' in e.target.dataset) cambia(e.target.closest('fieldset').dataset.id, 'ultimoIntervento', isoOggi());
+    if ('chiudi' in e.target.dataset) finestra.close();
+};
+
+try {
+    firebase.auth().onAuthStateChanged(u => u && firebase.database().ref('impostazioni').on('value', s => {
+        if (s.val()) { globali = s.val(); localStorage.setItem('rumo_globali', JSON.stringify(globali)); aggiornaCrescita(); }
+    }));
+} catch (e) { console.warn(e); }
+aggiornaCrescita();
+setInterval(aggiornaCrescita, 3600000);
