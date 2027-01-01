@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const mappa = L.map('p-mappa').setView([46.42, 11.05], 13);
+const mappa = L.map('p-mappa', { zoomControl: false }).setView([46.42, 11.05], 13);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     { maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' }).addTo(mappa);
 
@@ -34,7 +34,7 @@ async function carica() {
     if (punto) L.marker(punto).addTo(mappa);
     if (linee.length) {
         const traccia = L.polyline(linee, { color: '#facc15', weight: 5 }).addTo(mappa);
-        mappa.fitBounds(traccia.getBounds(), { padding: [30, 30] });
+        mappa.fitBounds(traccia.getBounds(), { paddingTopLeft: [30, Math.min(300, innerHeight * .4)], paddingBottomRight: [30, 130] });
         punto = punto || linee[0][0];
     } else if (punto) {
         mappa.setView(punto, 17);

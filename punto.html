@@ -2,28 +2,34 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
     <title>Punto di intervento</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="punto.css">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="theme-color" content="#052e1c">
 </head>
-<body class="p-body">
-    <div class="p-testa">
-        <span class="p-ente">Comune di Rumo · Verde pubblico</span>
-        <h1 id="p-nome">Caricamento…</h1>
-        <small id="p-info"></small>
-        <p id="p-note"></p>
-        <small id="p-gps"></small>
-    </div>
+<body>
     <div id="p-mappa"></div>
-    <div class="p-azioni">
-        <button id="p-io">La mia posizione</button>
-        <a id="p-naviga" target="_blank" rel="noopener" hidden>Naviga</a>
-        <a id="p-link" target="_blank" rel="noopener" hidden>Apri traccia</a>
+    <div class="scheda">
+        <div class="testata">
+            <div class="ente">Comune di Rumo · Verde pubblico</div>
+            <h1 id="p-nome">Caricamento…</h1>
+            <span id="p-info"></span>
+        </div>
+        <p id="p-note"></p>
+        <p id="p-gps"></p>
+    </div>
+    <div class="barra">
+        <button id="p-io"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v4m0 12v4M2 12h4m12 0h4"/></svg>Dove sono</button>
+        <a id="p-naviga" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.500 21z"/></svg>Naviga</a>
+        <a id="p-link" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c8 0 2-14 12-14M6 19h.01M18 5h.01"/></svg>Traccia</a>
     </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="config.js"></script>
     <script src="punto.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
