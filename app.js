@@ -1,20 +1,3 @@
-// ===== CONFIGURAZIONE FIREBASE =====
-firebase.initializeApp({
-    // incolla qui i valori dalla console Firebase
-    // Import the functions you need from the SDKs you need
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAxKxLuC1GVlKKJDe8Iq6pyZS9WIO7EC-c",
-  authDomain: "verde-pubblico-b379f.firebaseapp.com",
-  projectId: "verde-pubblico-b379f",
-  storageBucket: "verde-pubblico-b379f.firebasestorage.app",
-  messagingSenderId: "498115770297",
-  appId: "1:498115770297:web:07fc36715977f66396a868"
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-});
 
 /* =========================================================
    1. INIZIALIZZAZIONE MAPPA LEAFLET (CONFIGURAZIONE ESATTA)
@@ -878,6 +861,7 @@ function openSendSheetModal(record) {
         sendSheetMapsLink.classList.add('hidden');
     }
 
+    document.getElementById('btn-link-operai').onclick = () => condividiLink(record);
     sendSheetGpx.textContent = gpx || 'Nessun link GPX';
     if (gpx && /^https?:\/\//i.test(gpx)) {
         sendSheetGpxLink.href = gpx;
@@ -1527,7 +1511,15 @@ pointSheetForm.addEventListener('submit', (e) => {
     closePointSheetModal();
 });
 
+function avvisa(testo) {
+    const a = document.createElement('div');
+    a.textContent = testo;
+    a.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;padding:8px 12px;border-radius:10px;background:#b45309;color:#fff;font-size:13px';
+    document.body.appendChild(a);
+}
+function avviaFirebase() {
 // ===== FIREBASE =====
+firebase.initializeApp(firebaseConfig);
 const db = firebase.database(), auth = firebase.auth();
 const salvaLocale = saveRecords;
 const noto = {}, idFoto = {}, datiFoto = {}; // ultimo stato del server
@@ -1646,8 +1638,59 @@ auth.onAuthStateChanged(user => {
     db.ref('punti').on('value', snap => accoda(() => ricevi(snap)), errore);
 });
 
+}
+try {
+    if (Object.values(firebaseConfig).some(v => v.includes('INCOLLA'))) {
+        avvisa('Firebase non configurato: i dati restano solo in questo browser.');
+    } else {
+        avviaFirebase();
+    }
+} catch (e) {
+    console.error(e);
+    avvisa('Errore Firebase, dati solo in questo browser: ' + e.message);
+}
+
 // Avvio iniziale
 syncTipologiaSelects(false);
 renderTable();
 renderMapMarkers();
     
+
+// ===== LINK PER GLI OPERAI =====
+const chiaveGpx = nome => nome.replace(/[.#$\[\]\/]/g, '_');
+
+document.getElementById('sheet-gpx-file').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const testo = await file.text();
+    try {
+        await firebase.database().ref('gpx/' + chiaveGpx(file.name)).set(testo);
+    } catch (err) {
+        alert('Traccia GPX non salvata online: accedi a Firebase e ricarica il file.');
+    }
+});
+
+async function condividiLink(record) {
+    try {
+        const db = firebase.database();
+        const rif = db.ref('linkPunti/' + record.id);
+        let token = (await rif.once('value')).val();
+        if (!token) {
+            token = crypto.randomUUID();
+            await rif.set(token);
+        }
+        const nomeGpx = (record.gpxLink || '').trim();
+        let gpx = '';
+        if (nomeGpx && !/^https?:/i.test(nomeGpx)) {
+            gpx = (await db.ref('gpx/' + chiaveGpx(nomeGpx)).once('value')).val();
+            if (!gpx) return alert('Traccia non trovata: ricarica il file .gpx nella scheda del punto e salva.');
+        }
+        const { numero, nome, tipologia, frazione, note, lat, lng, googleCoords, gpxLink } = record;
+        await db.ref('condivisi/' + token).set({ numero, nome, tipologia, frazione, note, lat, lng, googleCoords, gpxLink, gpx });
+        const url = new URL('punto.html?id=' + token, location.href).href;
+        if (navigator.share) await navigator.share({ title: nome, url }).catch(() => prompt('Copia il link:', url));
+        else prompt('Copia il link:', url);
+    } catch (e) {
+        alert('Link non creato. Controlla accesso e regole Firebase. ' + e.message);
+    }
+}

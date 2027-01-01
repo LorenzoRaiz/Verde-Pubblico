@@ -348,6 +348,7 @@ input:where([type='button']),
 input:where([type='reset']),
 input:where([type='submit']) {
   -webkit-appearance: button;
+  appearance: button;
   /* 1 */
   background-color: transparent;
   /* 2 */
@@ -395,6 +396,7 @@ Correct the cursor style of increment and decrement buttons in Safari.
 
 [type='search'] {
   -webkit-appearance: textfield;
+  appearance: textfield;
   /* 1 */
   outline-offset: -2px;
   /* 2 */
@@ -406,6 +408,7 @@ Remove the inner padding in Chrome and Safari on macOS.
 
 ::-webkit-search-decoration {
   -webkit-appearance: none;
+  appearance: none;
 }
 
 /*
@@ -415,6 +418,7 @@ Remove the inner padding in Chrome and Safari on macOS.
 
 ::-webkit-file-upload-button {
   -webkit-appearance: button;
+  appearance: button;
   /* 1 */
   font: inherit;
   /* 2 */
@@ -533,9 +537,6 @@ iframe,
 embed,
 object {
   display: block;
-  /* 1 */
-  vertical-align: middle;
-  /* 2 */
 }
 
 /*
@@ -2096,3 +2097,13 @@ body {
     padding-right: 2rem;
   }
 }
+
+/* ===== Pagina per gli operai ===== */
+.p-body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.p-testa { padding: 12px 16px; max-height: 40%; overflow: auto; }
+.p-testa h1 { font-size: 20px; font-weight: 700; }
+.p-testa p { white-space: pre-wrap; }
+#p-mappa { flex: 1; min-height: 240px; }
+.p-azioni { display: flex; gap: 8px; padding: 10px 16px; }
+.p-azioni > * { flex: 1; text-align: center; padding: 12px; border-radius: 10px; background: #059669; color: #fff; font-weight: 600; }
+.p-azioni [hidden] { display: none; }

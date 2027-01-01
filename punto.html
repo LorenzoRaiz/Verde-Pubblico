@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Punto di intervento</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="p-body">
+    <div class="p-testa">
+        <h1 id="p-nome">Caricamento…</h1>
+        <small id="p-info"></small>
+        <p id="p-note"></p>
+        <small id="p-gps"></small>
+    </div>
+    <div id="p-mappa"></div>
+    <div class="p-azioni">
+        <button id="p-io">La mia posizione</button>
+        <a id="p-naviga" target="_blank" rel="noopener" hidden>Naviga</a>
+        <a id="p-link" target="_blank" rel="noopener" hidden>Apri traccia</a>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="config.js"></script>
+    <script src="punto.js"></script>
+</body>
+</html>
