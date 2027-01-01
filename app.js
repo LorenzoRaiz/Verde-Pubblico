@@ -228,7 +228,7 @@ function loadRecords() {
     } catch (err) {
         console.warn('Impossibile leggere localStorage:', err);
     }
-    return structuredClone(DEFAULT_RECORDS);
+    return DEFAULT_RECORDS.map(normalizeRecord);
 }
 
 let records = loadRecords();
