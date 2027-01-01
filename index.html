@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rumo Mappa gestionale del verde pubblico</title>
+
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <!-- Leaflet.js CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header superiore minimalista -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-lg font-semibold text-slate-900 truncate">Rumo Mappa gestionale del verde pubblico</h1>
+                    <p class="text-xs text-slate-500 truncate hidden sm:block">Gestione strade forestali, punti locali e archivio documentale</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    TN · Alta Val di Non
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenuto principale -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+
+        <!-- Sezione 1: Mappa di Rumo (TN) -->
+        <section aria-label="Mappa interattiva di Rumo" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div id="map-wrapper" class="relative w-full">
+                <div id="map"></div>
+
+                <!-- Banner istruzioni attivo in modalità posizionamento -->
+                <div class="absolute top-3 left-3 z-[400] flex flex-wrap items-center gap-2 pointer-events-none">
+                    <div
+                        id="adding-point-banner"
+                        class="pointer-events-auto hidden items-center gap-2.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-900 bg-emerald-50/95 border border-emerald-300 rounded-xl shadow-md backdrop-blur-sm"
+                    >
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Clicca sulla mappa per posizionare il punto</span>
+                        <button
+                            id="btn-cancel-point-mode"
+                            type="button"
+                            class="ml-1 px-2 py-0.5 text-xs font-semibold text-emerald-800 bg-white/80 hover:bg-white border border-emerald-200 rounded-lg transition cursor-pointer"
+                        >
+                            Annulla
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sezione 2: Database Strade & Punti -->
+        <section aria-label="Database territoriale" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+
+            <!-- Toolbar superiore -->
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <h2 class="text-base sm:text-lg font-semibold text-slate-900">Database Strade &amp; Punti</h2>
+                    <span id="record-count" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                        0 record
+                    </span>
+                    <span id="save-indicator" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 transition-opacity">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        Salvato
+                    </span>
+                </div>
+
+                <!-- Filtri e azioni -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <!-- Ricerca rapida -->
+                    <div class="relative">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/>
+                        </svg>
+                        <input
+                            id="search-input"
+                            type="text"
+                            placeholder="Cerca nome, numero o nota..."
+                            class="w-full sm:w-56 pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
+                        >
+                    </div>
+
+                    <!-- Filtro per Tipologia -->
+                    <div class="relative">
+                        <select
+                            id="tipologia-filter"
+                            aria-label="Filtra per tipologia"
+                            class="w-full sm:w-48 pl-3 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition cursor-pointer"
+                        >
+                            <option value="all">Tutte le tipologie</option>
+                            <option value="parco">Parco</option>
+                            <option value="sentiero">Sentiero</option>
+                            <option value="marciapiede">Marciapiede</option>
+                        </select>
+                    </div>
+
+                    <!-- Filtro per Frazione -->
+                    <div class="relative">
+                        <select
+                            id="frazione-filter"
+                            aria-label="Filtra per frazione"
+                            class="w-full sm:w-48 pl-3 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition cursor-pointer"
+                        >
+                            <option value="all">Tutte le frazioni</option>
+                            <option value="Marcena">Marcena</option>
+                            <option value="Lanza">Lanza</option>
+                            <option value="Mocenigo">Mocenigo</option>
+                            <option value="Corte Inferiore">Corte Inferiore</option>
+                            <option value="Corte Superiore">Corte Superiore</option>
+                            <option value="Mione">Mione</option>
+                        </select>
+                    </div>
+
+                    <!-- Pulsante nuovo record -->
+                    <button
+                        id="btn-add-record"
+                        type="button"
+                        title="Posiziona un nuovo punto sulla mappa"
+                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl shadow-sm transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.373-6-10a6 6 0 1112 0c0 4.627-6 10-6 10z"/>
+                            <circle cx="12" cy="11" r="2"/>
+                        </svg>
+                        Nuovo punto su mappa
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabella responsive -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[920px]">
+                    <thead>
+                        <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="py-3.5 px-5 w-24">Numero</th>
+                            <th class="py-3.5 px-4 w-56">Nome</th>
+                            <th class="py-3.5 px-4 w-40">Frazione</th>
+                            <th class="py-3.5 px-4 w-40">Semaforo</th>
+                            <th class="py-3.5 px-5">Note</th>
+                            <th class="py-3.5 px-4 w-28 text-right">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-100 text-sm">
+                        <!-- Righe generate dinamicamente da JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Stato vuoto (quando il filtro non restituisce risultati) -->
+            <div id="empty-state" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                    </svg>
+                </div>
+                <p class="text-sm font-medium text-slate-700">Nessun record trovato</p>
+                <p class="text-xs text-slate-500 mt-1">Prova a modificare il filtro per frazione o la ricerca.</p>
+            </div>
+
+            <!-- Footer tabella discreto -->
+            <div class="px-5 py-3 bg-slate-50/60 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-500">
+                <span>Clicca sul semaforo per ruotare lo stato (o su un pallino per sceglierlo). Le note si salvano automaticamente nel browser.</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modale Sottocartella -->
+    <div id="folder-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+            <!-- Header Modale -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="folder-modal-title" class="text-sm font-semibold text-slate-900 truncate">Sottocartella</h3>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <p id="folder-modal-path" class="text-xs font-mono text-slate-500 truncate">/Rumo/Frazione/001</p>
+                            <button id="btn-copy-path" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0">
+                                Copia percorso
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-close-folder" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" aria-label="Chiudi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Contenuto Modale (file dimostrativi) -->
+            <div class="p-5 space-y-3">
+                <p class="text-xs text-slate-500">Contenuto dimostrativo associato al record selezionato:</p>
+                <div id="folder-files-list" class="space-y-2">
+                    <!-- Popolato da JS -->
+                </div>
+            </div>
+
+            <!-- Footer Modale -->
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button id="btn-close-folder-footer" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                    Chiudi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Scheda Invio (sola lettura) -->
+    <div id="send-sheet-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="send-sheet-title">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span id="send-sheet-number" class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-slate-900 text-white font-mono text-sm font-bold shrink-0">
+                        001
+                    </span>
+                    <div class="min-w-0">
+                        <h3 id="send-sheet-title" class="text-base font-semibold text-slate-900 truncate">Scheda Invio</h3>
+                        <p id="send-sheet-meta" class="text-xs text-slate-500 truncate">Frazione · Stato</p>
+                    </div>
+                </div>
+                <button id="btn-close-send-sheet" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" aria-label="Chiudi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Contenuto non editabile -->
+            <div class="p-5 space-y-4 overflow-y-auto flex-1 text-sm">
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Posizione / Coordinate</span>
+                        <a id="send-sheet-maps-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-xs font-medium text-blue-600 hover:underline">
+                            Apri su Maps &rarr;
+                        </a>
+                    </div>
+                    <p id="send-sheet-coords" class="font-mono text-xs text-slate-800 select-all">Non impostata</p>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Traccia GPX</span>
+                        <a id="send-sheet-gpx-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-xs font-medium text-emerald-600 hover:underline">
+                            Apri traccia &rarr;
+                        </a>
+                    </div>
+                    <p id="send-sheet-gpx" class="text-xs text-slate-700 break-all select-all">Nessun link GPX</p>
+                </div>
+
+                <div class="space-y-2">
+                    <span class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Foto</span>
+                    <div id="send-sheet-photos" class="grid grid-cols-3 gap-2"></div>
+                    <p id="send-sheet-photos-empty" class="text-xs text-slate-400 italic border border-dashed border-slate-200 rounded-xl py-3 px-3 text-center bg-slate-50/50">
+                        Nessuna foto allegata.
+                    </p>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Note</span>
+                    <p id="send-sheet-note" class="text-xs text-slate-700 whitespace-pre-wrap select-all">Nessuna nota</p>
+                </div>
+            </div>
+
+            <!-- Footer con pulsanti WhatsApp ed Email -->
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <a
+                        id="btn-send-sheet-whatsapp"
+                        href="#"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#25D366] hover:bg-[#1ebe5d] rounded-xl shadow-sm transition cursor-pointer"
+                    >
+                        WhatsApp
+                    </a>
+                    <button
+                        id="btn-share-photos-only"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl shadow-sm transition cursor-pointer"
+                    >
+                        Foto + Posizione
+                    </button>
+                    <a
+                        id="btn-send-sheet-email"
+                        href="#"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+                    >
+                        Email
+                    </a>
+                </div>
+                <p id="send-sheet-share-status" class="hidden w-full text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"></p>
+                <button id="btn-close-send-sheet-footer" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                    Chiudi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Conferma Eliminazione con Password -->
+    <div id="delete-password-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="delete-password-title">
+        <form id="delete-password-form" class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                <h3 id="delete-password-title" class="text-base font-semibold text-slate-900">Conferma eliminazione</h3>
+                <button id="btn-close-delete-pwd" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" aria-label="Chiudi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-3">
+                <p id="delete-password-desc" class="text-xs text-slate-600">Inserisci la password per eliminare il punto selezionato.</p>
+                <div>
+                    <label for="delete-password-input" class="block text-xs font-medium text-slate-700 mb-1">Password</label>
+                    <input
+                        id="delete-password-input"
+                        type="password"
+                        required
+                        autocomplete="current-password"
+                        placeholder="Password..."
+                        class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/15"
+                    >
+                </div>
+                <p id="delete-password-error" class="hidden text-xs font-medium text-rose-600">Password non corretta.</p>
+            </div>
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button id="btn-cancel-delete-pwd" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                    Annulla
+                </button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition cursor-pointer">
+                    Elimina
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Modale Nuovo Record -->
+    <div id="new-record-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="new-record-title">
+        <form id="new-record-form" class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="new-record-title" class="text-base font-semibold text-slate-900">Nuovo record territoriale</h3>
+                <button id="btn-close-new" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" aria-label="Chiudi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label for="new-numero" class="block text-xs font-medium text-slate-700 mb-1">Numero</label>
+                    <input id="new-numero" type="text" required placeholder="es. 009" class="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                </div>
+                <div>
+                    <label for="new-nome" class="block text-xs font-medium text-slate-700 mb-1">Nome <span class="text-rose-500">*</span></label>
+                    <input id="new-nome" type="text" required placeholder="es. Marciapiede corte superiore" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                </div>
+                <div>
+                    <label for="new-tipologia" class="block text-xs font-medium text-slate-700 mb-1">Tipologia</label>
+                    <select id="new-tipologia" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                        <option value="parco">Parco</option>
+                        <option value="sentiero">Sentiero</option>
+                        <option value="marciapiede">Marciapiede</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="new-frazione" class="block text-xs font-medium text-slate-700 mb-1">Frazione</label>
+                    <select id="new-frazione" required class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                        <option value="Marcena">Marcena</option>
+                        <option value="Lanza">Lanza</option>
+                        <option value="Mocenigo">Mocenigo</option>
+                        <option value="Corte Inferiore">Corte Inferiore</option>
+                        <option value="Corte Superiore">Corte Superiore</option>
+                        <option value="Mione">Mione</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="new-semaforo" class="block text-xs font-medium text-slate-700 mb-1">Stato semaforo</label>
+                    <select id="new-semaforo" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                        <option value="verde">Verde — Regolare / Aperta</option>
+                        <option value="giallo">Giallo — Attenzione / Verifica</option>
+                        <option value="rosso">Rosso — Chiusa / Criticità</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="new-note" class="block text-xs font-medium text-slate-700 mb-1">Note (opzionale)</label>
+                    <textarea id="new-note" rows="3" placeholder="Campo libero..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 resize-none"></textarea>
+                </div>
+            </div>
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button id="btn-cancel-new" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                    Annulla
+                </button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition cursor-pointer">
+                    Salva record
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Modale Scheda Punto (creazione da mappa / modifica punto) -->
+    <div id="point-sheet-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="point-sheet-title">
+        <form id="point-sheet-form" class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+            <!-- Header Scheda -->
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span id="point-sheet-number" class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-mono text-sm font-bold shadow-sm shrink-0">
+                        009
+                    </span>
+                    <div class="min-w-0">
+                        <h3 id="point-sheet-title" class="text-base font-semibold text-slate-900 truncate">Nuova Scheda Punto</h3>
+                        <p id="point-sheet-coords" class="text-xs font-mono text-slate-500 truncate">46.44020, 11.01690</p>
+                    </div>
+                </div>
+                <button id="btn-close-sheet" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" aria-label="Chiudi">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Campi Scheda (scrollabile) -->
+            <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label for="sheet-nome" class="block text-xs font-medium text-slate-700 mb-1">Nome del punto / intervento <span class="text-rose-500">*</span></label>
+                        <input id="sheet-nome" type="text" required placeholder="es. Marciapiede corte superiore" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between gap-1 mb-1">
+                            <label for="sheet-tipologia" class="block text-xs font-medium text-slate-700">Tipologia</label>
+                            <div class="relative">
+                                <button
+                                    id="btn-tipologia-menu"
+                                    type="button"
+                                    title="Gestisci tipologie"
+                                    aria-label="Gestisci tipologie"
+                                    class="p-0.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                        <circle cx="12" cy="5" r="2"/>
+                                        <circle cx="12" cy="12" r="2"/>
+                                        <circle cx="12" cy="19" r="2"/>
+                                    </svg>
+                                </button>
+                                <div
+                                    id="tipologia-menu-popover"
+                                    class="hidden absolute right-0 top-full mt-1 z-40 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-left"
+                                >
+                                    <button
+                                        id="btn-add-tipologia"
+                                        type="button"
+                                        class="w-full px-3 py-2 text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2 transition cursor-pointer"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                                        </svg>
+                                        Aggiungi tipologia
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <select id="sheet-tipologia" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                            <option value="parco">Parco</option>
+                            <option value="sentiero">Sentiero</option>
+                            <option value="marciapiede">Marciapiede</option>
+                        </select>
+                        <div id="add-tipologia-box" class="hidden mt-2 flex items-center gap-1.5">
+                            <input
+                                id="new-tipologia-input"
+                                type="text"
+                                placeholder="es. Fontana"
+                                class="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                            >
+                            <button
+                                id="btn-save-tipologia"
+                                type="button"
+                                class="px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition cursor-pointer shrink-0"
+                            >
+                                Aggiungi
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="sheet-frazione" class="block text-xs font-medium text-slate-700 mb-1">Frazione</label>
+                        <select id="sheet-frazione" required class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                            <option value="Marcena">Marcena</option>
+                            <option value="Lanza">Lanza</option>
+                            <option value="Mocenigo">Mocenigo</option>
+                            <option value="Corte Inferiore">Corte Inferiore</option>
+                            <option value="Corte Superiore">Corte Superiore</option>
+                            <option value="Mione">Mione</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="sheet-semaforo" class="block text-xs font-medium text-slate-700 mb-1">Stato semaforo</label>
+                        <select id="sheet-semaforo" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                            <option value="verde">Verde — Regolare / Aperta</option>
+                            <option value="giallo">Giallo — Attenzione / Verifica</option>
+                            <option value="rosso">Rosso — Chiusa / Criticità</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Coordinate Google + Pulsante WhatsApp -->
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="sheet-google-coords" class="block text-xs font-semibold text-slate-700">Coordinate Google Maps</label>
+                        <div class="flex items-center gap-2">
+                            <button
+                                id="btn-repick-coords"
+                                type="button"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer"
+                            >
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.373-6-10a6 6 0 1112 0c0 4.627-6 10-6 10z"/>
+                                    <circle cx="12" cy="11" r="2"/>
+                                </svg>
+                                Coordinate
+                            </button>
+                            <a id="sheet-google-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] font-medium text-blue-600 hover:underline">
+                                Apri in Google Maps &rarr;
+                            </a>
+                        </div>
+                    </div>
+                    <input id="sheet-google-coords" type="text" placeholder="es. 46.44020, 11.01690 oppure link Google Maps" class="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                </div>
+
+                <!-- Link Traccia GPX -->
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label for="sheet-gpx-link" class="block text-xs font-medium text-slate-700">Traccia GPX (link o file .gpx)</label>
+                        <div class="flex items-center gap-2">
+                            <label for="sheet-gpx-file" class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer transition">
+                                Carica .gpx
+                            </label>
+                            <input id="sheet-gpx-file" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" class="hidden">
+                            <a id="sheet-gpx-open" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-[11px] font-medium text-emerald-600 hover:underline">
+                                Apri traccia &rarr;
+                            </a>
+                        </div>
+                    </div>
+                    <input id="sheet-gpx-link" type="text" placeholder="https://... oppure carica un file .gpx" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15">
+                </div>
+
+                <!-- Spazio Foto -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-xs font-medium text-slate-700">Foto del punto</label>
+                        <label for="sheet-photos-input" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                            </svg>
+                            Aggiungi foto
+                        </label>
+                        <input id="sheet-photos-input" type="file" accept="image/*" multiple class="hidden">
+                    </div>
+                    <div id="sheet-photos-preview" class="grid grid-cols-3 gap-2">
+                        <!-- Anteprime foto generate da JS -->
+                    </div>
+                    <p id="sheet-photos-empty" class="text-[11px] text-slate-400 italic border border-dashed border-slate-200 rounded-xl py-3 px-3 text-center bg-slate-50/50">
+                        Nessuna foto caricata. Clicca "Aggiungi foto" per allegare immagini dal dispositivo.
+                    </p>
+                </div>
+
+                <div>
+                    <label for="sheet-note" class="block text-xs font-medium text-slate-700 mb-1">Note (opzionale)</label>
+                    <textarea id="sheet-note" rows="3" placeholder="Campo libero per appunti sulla scheda..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 resize-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Footer Scheda -->
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <button id="btn-cancel-sheet" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                    Annulla
+                </button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
+                    Salva scheda
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Leaflet.js -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script src="app.js"></script>
+</body>
+</html>
