@@ -1106,7 +1106,7 @@ function sendRecordWhatsApp(record) {
             : '');
     const gUrl = buildGoogleMapsUrl(coordsText);
     const lines = [
-        `📋 *Scheda ${record.numero} — ${record.nome}*`,
+        `*Scheda ${record.numero} — ${record.nome}*`,
         `Frazione: ${record.frazione}`,
         `Stato: ${SEMAFORO_LABELS[record.semaforo] || record.semaforo}`
     ];
@@ -1531,17 +1531,22 @@ let pronto = false, attesa = 0, online = false, timerDb = null, coda = Promise.r
 const badge = document.createElement('div');
 badge.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:6px 10px;border-radius:99px;background:#0f172a;color:#fff;font-size:12px';
 const login = document.createElement('div');
-login.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#f8fafc;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center';
-login.innerHTML = '<b>Accesso</b><input id="l-mail" type="email" placeholder="Email" class="border rounded-lg p-2 w-64"><input id="l-pw" type="password" placeholder="Password" class="border rounded-lg p-2 w-64"><button id="l-ok" class="bg-emerald-600 text-white rounded-lg px-6 py-2">Entra</button><small id="l-err"></small>';
-document.body.append(login, badge);
+login.className = 'accesso';
+    login.innerHTML = `<div class="a-testa"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M2 54 20 24l9 14 9-20 24 36z" fill="#ffffff" opacity=".25"/><path d="M32 52V34m0 6C20 40 16 30 17 22c11 0 15 8 15 18zm0-6c0-11 7-18 17-18 0 11-6 19-17 18z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h1>Comune di Rumo</h1><p>Gestione del verde pubblico</p></div>
+        <div class="a-scheda"><label>Email<input id="l-mail" type="email" autocomplete="username"></label>
+        <label>Password<input id="l-pw" type="password" autocomplete="current-password"></label>
+        <button id="l-ok">Accedi</button><small id="l-err" role="alert"></small></div>`;
+    login.onkeydown = e => { if (e.key === 'Enter') document.getElementById('l-ok').click(); };
+    document.body.append(login, badge);
 const $ = id => document.getElementById(id);
 $('l-ok').onclick = () => auth.signInWithEmailAndPassword($('l-mail').value, $('l-pw').value)
     .catch(() => $('l-err').textContent = 'Email o password errate');
 
-const errore = e => { console.warn(e); badge.textContent = '⚠️ Errore: ' + (e.code || e.message); };
+const errore = e => { console.warn(e); badge.textContent = 'Errore: ' + (e.code || e.message); };
 const firma = r => JSON.stringify(normalizeRecord(r));
 
-const stato = () => badge.textContent = !online ? '⚠️ Offline: non chiudere' : attesa ? '⏳ Salvo…' : '✅ Sincronizzato';
+const stato = () => badge.textContent = !online ? 'Offline: non chiudere' : attesa ? 'Salvo…' : 'Sincronizzato';
 const scrivi = p => {
     attesa++; stato();
     p.then(() => { attesa--; stato(); }).catch(e => { attesa--; errore(e); });
@@ -1745,37 +1750,118 @@ async function aggiornaCrescita() {
         if (r.semaforo !== stato) { r.semaforo = stato; cambiato = true; }
     }
     if (cambiato) { saveRecords(); renderTable(); renderMapMarkers(); }
+    if (!/INPUT|SELECT/.test(document.activeElement.tagName)) disegnaInterventi();
 }
 
-const finestra = document.createElement('dialog');
-finestra.className = 'crescita';
-document.body.appendChild(finestra);
-const bottone = document.createElement('button');
-bottone.className = 'btn-crescita';
-bottone.textContent = '🌱 Interventi';
-document.body.appendChild(bottone);
+const icona = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const IC = {
+    casa: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',
+    erba: 'M3 20h18M12 20c0-7 1-11 4-15M12 20c-1-5-3-8-7-10M12 20c1-4 4-7 8-7',
+    giu: 'M12 4v11m-5-5 5 5 5-5M5 20h14',
+    su: 'M12 15V4M7 9l5-5 5 5M5 20h14',
+    ok: 'M5 13l4 4L19 7'
+};
+const principale = document.querySelector('main');
+const vista = document.createElement('section');
+vista.className = 'interventi';
+principale.after(vista);
+const nav = document.createElement('nav');
+nav.className = 'schede';
+nav.innerHTML = `<a href="#home">${icona(IC.casa)}Home</a><a href="#interventi">${icona(IC.erba)}Interventi</a>`;
+document.querySelector('header').after(nav);
 
 const opzioni = (scelto, predefinito) => (predefinito ? `<option value="">${predefinito}</option>` : '') +
     Object.entries(FATTORI).map(([v, t]) => `<option value="${v}" ${v === scelto ? 'selected' : ''}>${t}</option>`).join('');
+const pulito = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const aperti = new Set();
+let tempo = '<p>Carico il meteo…</p>';
 
-async function apriCrescita() {
-    const quote = await Promise.all(records.map(valuta));
-    finestra.innerHTML = `<h2>Interventi</h2>
-        <fieldset data-id=""><legend>Per tutti i luoghi</legend>
+async function meteoAttuale() {
+    try {
+        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=46.44&longitude=11.02&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&timezone=Europe%2FRome');
+        const c = (await res.json()).current;
+        const n = c.weather_code;
+        const cielo = n === 0 ? 'Sereno' : n <= 2 ? 'Poco nuvoloso' : n === 3 ? 'Coperto' : n <= 48 ? 'Nebbia' : n <= 67 ? 'Pioggia' : n <= 77 ? 'Neve' : n <= 82 ? 'Rovesci' : n <= 86 ? 'Rovesci di neve' : 'Temporale';
+        tempo = `<div><b>${Math.round(c.temperature_2m)}°C</b><span>${cielo}</span></div>
+            <p>Umidità ${c.relative_humidity_2m}% · Pioggia ${c.precipitation} mm · Vento ${Math.round(c.wind_speed_10m)} km/h</p>
+            <small>Rumo, ore ${c.time.slice(11)} · Open-Meteo.com</small>`;
+    } catch (e) {
+        tempo = '<p>Meteo non disponibile.</p>';
+    }
+    disegnaInterventi();
+}
+
+async function disegnaInterventi() {
+    if (location.hash !== '#interventi') return;
+    const elenco = [...records];
+    const quote = await Promise.all(elenco.map(valuta));
+    vista.innerHTML = `<div class="meteo">${tempo}</div>
+        <div class="strumenti">
+            <button data-az="json">${icona(IC.giu)}Backup</button>
+            <button data-az="csv">${icona(IC.giu)}Tabella CSV</button>
+            <label>${icona(IC.su)}Importa<input type="file" accept=".json" hidden></label>
+        </div>
+        <details data-id=""><summary><b>Impostazioni per tutti</b></summary>
             <label>Giorni tra interventi <input type="number" min="1" data-k="intervallo" value="${globali.intervallo}"></label>
             <label>Criterio <select data-k="fattore">${opzioni(globali.fattore)}</select></label>
-        </fieldset>` + records.map((r, i) => `<fieldset data-id="${r.id}"><legend></legend>
+        </details>` + elenco.map((r, i) => `<details data-id="${pulito(r.id)}">
+            <summary><i class="punto ${r.semaforo}"></i><b>${pulito(r.numero)} · ${pulito(r.nome)}</b><small>${quote[i] === null ? 'manuale' : Math.round(quote[i] * 100) + '%'}</small></summary>
             <label>Ultimo intervento <input type="date" max="${isoOggi()}" data-k="ultimoIntervento" value="${r.ultimoIntervento}"></label>
             <label>Giorni (vuoto = come tutti) <input type="number" min="1" data-k="intervallo" value="${r.intervallo || ''}"></label>
             <label>Criterio <select data-k="fattore">${opzioni(r.fattore, 'Come per tutti')}</select></label>
-            <small>${quote[i] === null ? 'Semaforo manuale' : 'Crescita: ' + Math.round(quote[i] * 100) + '%'}</small>
-            <button data-fatto>✓ Fatto oggi</button>
-        </fieldset>`).join('') + '<button data-chiudi>Chiudi</button><small>Meteo: Open-Meteo.com</small>';
-    finestra.querySelectorAll('fieldset[data-id]:not([data-id=""]) legend')
-        .forEach((l, i) => l.textContent = `${records[i].numero} · ${records[i].nome}`);
-    if (!finestra.open) finestra.showModal();
+            <button data-fatto>${icona(IC.ok)}Fatto oggi</button>
+        </details>`).join('');
+    vista.querySelectorAll('details').forEach(d => {
+        d.open = aperti.has(d.dataset.id);
+        d.ontoggle = () => d.open ? aperti.add(d.dataset.id) : aperti.delete(d.dataset.id);
+    });
 }
-bottone.onclick = apriCrescita;
+
+function mostraVista() {
+    const inter = location.hash === '#interventi';
+    principale.hidden = inter;
+    vista.hidden = !inter;
+    nav.querySelectorAll('a').forEach(a => a.classList.toggle('attiva', a.hash === (inter ? '#interventi' : '#home')));
+    if (inter) { disegnaInterventi(); meteoAttuale(); }
+    else setTimeout(() => map.invalidateSize(), 50);
+}
+window.addEventListener('hashchange', mostraVista);
+
+function scarica(nome, testo, tipo) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([testo], { type: tipo }));
+    a.download = nome;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function esporta(tipo) {
+    if (tipo === 'json') {
+        return scarica(`verde-rumo-${isoOggi()}.json`, JSON.stringify({ punti: records, tipologie: customTipologie, impostazioni: globali }), 'application/json');
+    }
+    const campi = ['numero', 'nome', 'tipologia', 'frazione', 'semaforo', 'ultimoIntervento', 'note', 'lat', 'lng'];
+    const cella = v => `"${String(v ?? '').replace(/^[=+@]/, "'$&").replace(/"/g, '""')}"`;
+    scarica(`verde-rumo-${isoOggi()}.csv`, '\ufeff' + [campi, ...records.map(r => campi.map(c => r[c]))].map(x => x.map(cella).join(';')).join('\r\n'), 'text/csv');
+}
+async function importa(file) {
+    try {
+        const dati = JSON.parse(await file.text());
+        if (!Array.isArray(dati.punti)) throw new Error('non è un backup di questa app');
+        if (!confirm(`Importare ${dati.punti.length} punti? Quelli con lo stesso codice vengono sovrascritti.`)) return;
+        (dati.tipologie || []).forEach(t => {
+            if (!getAllTipologie().some(x => x.value === t.value)) customTipologie.push(t);
+        });
+        saveCustomTipologie();
+        syncTipologiaSelects();
+        dati.punti.map(normalizeRecord).forEach(r => {
+            r.id = r.id.replace(/[.#$\[\]\/]/g, '_');
+            const i = records.findIndex(x => x.id === r.id);
+            if (i < 0) records.push(r); else records[i] = r;
+        });
+        saveRecords(); renderTable(); renderMapMarkers(); disegnaInterventi();
+    } catch (e) {
+        alert('Importazione non riuscita: ' + e.message);
+    }
+}
 
 async function cambia(id, k, v) {
     if (k === 'intervallo') v = Math.max(0, Number(v));
@@ -1790,13 +1876,19 @@ async function cambia(id, k, v) {
         saveRecords(); renderTable(); renderMapMarkers();
     }
     await aggiornaCrescita();
-    apriCrescita();
+    disegnaInterventi();
 }
-finestra.onchange = e => cambia(e.target.closest('fieldset').dataset.id, e.target.dataset.k, e.target.value);
-finestra.onclick = e => {
-    if ('fatto' in e.target.dataset) cambia(e.target.closest('fieldset').dataset.id, 'ultimoIntervento', isoOggi());
-    if ('chiudi' in e.target.dataset) finestra.close();
+vista.onchange = e => {
+    if (e.target.type === 'file') return e.target.files[0] && importa(e.target.files[0]);
+    cambia(e.target.closest('details').dataset.id, e.target.dataset.k, e.target.value);
 };
+vista.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.az) esporta(b.dataset.az);
+    if ('fatto' in b.dataset) cambia(b.closest('details').dataset.id, 'ultimoIntervento', isoOggi());
+};
+mostraVista();
 
 try {
     firebase.auth().onAuthStateChanged(u => u && firebase.database().ref('impostazioni').on('value', s => {
