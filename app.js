@@ -1708,11 +1708,12 @@ async function condividiLink(record) {
 const FATTORI = { tempo: 'Tempo', meteo: 'Meteo', misto: 'Tempo & meteo', manuale: 'Manuale' };
 const STAGIONE = [0, 0, .2, .5, .9, 1, .9, .8, .7, .4, .1, 0]; // riserva se manca il meteo
 let globali = JSON.parse(localStorage.getItem('rumo_globali') || 'null') || { intervallo: 30, fattore: 'misto' };
-const cacheMeteo = {};
+const cacheMeteo = {}, oggiParti = {}, conteggi = {}, chiaviMeteo = {};
 const isoOggi = () => new Date().toLocaleDateString('sv-SE');
 
 function meteo(r) {
     const chiave = `latitude=${(r.lat ?? 46.44).toFixed(2)}&longitude=${(r.lng ?? 11.02).toFixed(2)}`;
+    chiaviMeteo[r.id] = chiave;
     cacheMeteo[chiave] ??= fetch(`https://api.open-meteo.com/v1/forecast?${chiave}&daily=temperature_2m_mean,precipitation_sum,sunshine_duration&past_days=92&forecast_days=1&timezone=Europe%2FRome`)
         .then(res => res.json())
         .then(({ daily: d }) => Object.fromEntries(d.time.map((giorno, i) => {
@@ -1721,6 +1722,7 @@ function meteo(r) {
             const caldo = Math.min(1, Math.max(0, (T - 5) / 13)) * (T > 24 ? .7 : 1);
             const acqua = Math.min(1, .4 + pioggia / 25);
             const sole = .7 + .3 * Math.min(1, d.sunshine_duration[i] / 36000);
+            if (giorno === isoOggi()) oggiParti[chiave] = [caldo, acqua, sole];
             return [giorno, caldo * acqua * sole];
         })))
         .catch(() => { delete cacheMeteo[chiave]; return {}; });
@@ -1738,6 +1740,8 @@ async function valuta(r) {
         crescita += dati[g.toLocaleDateString('sv-SE')] ?? STAGIONE[g.getMonth()];
     }
     const valore = { tempo: giorni, meteo: crescita, misto: (giorni + crescita) / 2 }[fattore];
+    conteggi[r.id] = `Giorni trascorsi: ${giorni}` + (fattore === 'tempo' ? '' : ` · crescita: ${crescita.toFixed(1)}`)
+        + ` · conteggio: ${valore.toFixed(1)} su ${r.intervallo || globali.intervallo}`;
     return valore / (r.intervallo || globali.intervallo);
 }
 
@@ -1791,10 +1795,19 @@ async function meteoAttuale() {
     disegnaInterventi();
 }
 
+async function oggiTesto(r) {
+    const dati = await meteo(r);
+    const parti = oggiParti[chiaviMeteo[r.id]];
+    if (dati[isoOggi()] === undefined || !parti) return 'Oggi: meteo non disponibile';
+    const n = x => x.toFixed(2).replace('.', ',');
+    return `Oggi: +${n(dati[isoOggi()])} (temperatura ${n(parti[0])} × pioggia ${n(parti[1])} × sole ${n(parti[2])})`;
+}
+
 async function disegnaInterventi() {
     if (location.hash !== '#interventi') return;
     const elenco = [...records];
     const quote = await Promise.all(elenco.map(valuta));
+    const oggi = await Promise.all(elenco.map(oggiTesto));
     vista.innerHTML = `<div class="meteo">${tempo}</div>
         <div class="strumenti">
             <button data-az="json">${icona(IC.giu)}Backup</button>
@@ -1809,6 +1822,7 @@ async function disegnaInterventi() {
             <label>Ultimo intervento <input type="date" max="${isoOggi()}" data-k="ultimoIntervento" value="${r.ultimoIntervento}"></label>
             <label>Giorni (vuoto = come tutti) <input type="number" min="1" data-k="intervallo" value="${r.intervallo || ''}"></label>
             <label>Criterio <select data-k="fattore">${opzioni(r.fattore, 'Come per tutti')}</select></label>
+            <p class="conteggio">${oggi[i]}<br>${quote[i] === null ? 'Conteggio non attivo' : conteggi[r.id]}</p>
             <button data-fatto>${icona(IC.ok)}Fatto oggi</button>
         </details>`).join('');
     vista.querySelectorAll('details').forEach(d => {
