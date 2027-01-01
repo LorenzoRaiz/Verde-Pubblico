@@ -1680,6 +1680,21 @@ document.getElementById('sheet-gpx-file').addEventListener('change', async e => 
     }
 }, { capture: true }); // deve leggere il file prima che il campo venga svuotato
 
+function chiediGpx(nome) {
+    return new Promise(fine => {
+        const d = document.createElement('dialog');
+        d.style.cssText = 'border:0;border-radius:18px;padding:20px;max-width:90vw';
+        d.innerHTML = '<p><b>La traccia non è ancora online.</b><br>Scegli il file <span></span> per caricarla e creare il link.</p><input type="file" accept=".gpx" style="margin:14px 0;display:block"><button type="button">Annulla</button>';
+        d.querySelector('span').textContent = nome;
+        const chiudi = testo => { d.close(); d.remove(); fine(testo); };
+        d.querySelector('input').onchange = async e => chiudi(await e.target.files[0].text());
+        d.querySelector('button').onclick = () => chiudi('');
+        d.oncancel = () => chiudi('');
+        document.body.appendChild(d);
+        d.showModal();
+    });
+}
+
 async function condividiLink(record) {
     try {
         const db = firebase.database();
@@ -1693,7 +1708,11 @@ async function condividiLink(record) {
         let gpx = '';
         if (nomeGpx && !/^https?:/i.test(nomeGpx)) {
             gpx = (await db.ref('gpx/' + chiaveGpx(nomeGpx)).once('value')).val();
-            if (!gpx) return alert('Traccia non trovata: ricarica il file .gpx nella scheda del punto e salva.');
+            if (!gpx) {
+                gpx = await chiediGpx(nomeGpx);
+                if (!gpx) return;
+                await db.ref('gpx/' + chiaveGpx(nomeGpx)).set(gpx);
+            }
         }
         const { numero, nome, tipologia, frazione, note, lat, lng, googleCoords, gpxLink } = record;
         await db.ref('condivisi/' + token).set({ numero, nome, tipologia, frazione, note, lat, lng, googleCoords, gpxLink, gpx });
