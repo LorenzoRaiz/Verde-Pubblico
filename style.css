@@ -2153,3 +2153,4 @@ input:focus, select:focus { outline: 2px solid #22c55e; outline-offset: 1px; }
 .a-scheda button { background: #f7fee7; color: #14532d; font-weight: 700; border-radius: 10px; padding: 13px; margin-top: 8px; }
 .a-scheda small { color: #fecaca; min-height: 1em; }
 .conteggio { font-size: 13px; color: #475569; margin-bottom: 10px; }
+header { display: none !important; }
