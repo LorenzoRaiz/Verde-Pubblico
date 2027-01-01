@@ -337,16 +337,8 @@ let repickingPointId = null;
 let pendingCoords = null;
 let editingPointId = null;
 let currentSheetPhotos = [];
-let pendingDeleteRecord = null;
 let openRowMenuId = null;
-const DELETE_PASSWORD = 'rumo';
 
-// Modale password eliminazione
-const deletePasswordModal = document.getElementById('delete-password-modal');
-const deletePasswordForm = document.getElementById('delete-password-form');
-const deletePasswordDesc = document.getElementById('delete-password-desc');
-const deletePasswordInput = document.getElementById('delete-password-input');
-const deletePasswordError = document.getElementById('delete-password-error');
 
 function getFilteredRecords() {
     const selectedTipologia = tipologiaFilter ? tipologiaFilter.value.trim().toLowerCase() : 'all';
@@ -570,7 +562,7 @@ tableBody.addEventListener('click', (e) => {
         } else if (action === 'request-delete') {
             e.stopPropagation();
             openRowMenuId = null;
-            openDeletePasswordModal(record);
+            eliminaPunto(record);
         } else if (action === 'focus-map') {
             if (typeof record.lat === 'number' && typeof record.lng === 'number') {
                 const mapWrapper = document.getElementById('map-wrapper');
@@ -624,44 +616,13 @@ document.addEventListener('click', (e) => {
     }
 });
 
-function openDeletePasswordModal(record) {
-    pendingDeleteRecord = record;
-    deletePasswordDesc.textContent = `Inserisci la password per eliminare il punto ${record.numero} — ${record.nome}.`;
-    deletePasswordInput.value = '';
-    deletePasswordError.classList.add('hidden');
-    deletePasswordModal.classList.remove('hidden');
-    deletePasswordModal.classList.add('flex');
-    deletePasswordInput.focus();
-}
-
-function closeDeletePasswordModal() {
-    deletePasswordModal.classList.add('hidden');
-    deletePasswordModal.classList.remove('flex');
-    pendingDeleteRecord = null;
-    deletePasswordInput.value = '';
-    deletePasswordError.classList.add('hidden');
-}
-
-document.getElementById('btn-close-delete-pwd').addEventListener('click', closeDeletePasswordModal);
-document.getElementById('btn-cancel-delete-pwd').addEventListener('click', closeDeletePasswordModal);
-deletePasswordModal.addEventListener('click', (e) => {
-    if (e.target === deletePasswordModal) closeDeletePasswordModal();
-});
-
-deletePasswordForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!pendingDeleteRecord) return;
-    if (deletePasswordInput.value !== DELETE_PASSWORD) {
-        deletePasswordError.classList.remove('hidden');
-        deletePasswordInput.focus();
-        return;
-    }
-    records = records.filter(r => r.id !== pendingDeleteRecord.id);
+function eliminaPunto(record) {
+    if (!confirm(`Eliminare il punto ${record.numero} — ${record.nome}?`)) return;
+    records = records.filter(r => r.id !== record.id);
     saveRecords();
     renderTable();
     renderMapMarkers();
-    closeDeletePasswordModal();
-});
+}
 
 /* =========================================================
    6. MODALE SOTTOCARTELLA
