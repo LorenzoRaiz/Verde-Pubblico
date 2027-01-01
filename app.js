@@ -1674,10 +1674,11 @@ document.getElementById('sheet-gpx-file').addEventListener('change', async e => 
     const testo = await file.text();
     try {
         await firebase.database().ref('gpx/' + chiaveGpx(file.name)).set(testo);
+        alert('Traccia caricata online. Ora salva il punto.');
     } catch (err) {
         alert('Traccia GPX non salvata online: accedi a Firebase e ricarica il file.');
     }
-});
+}, { capture: true }); // deve leggere il file prima che il campo venga svuotato
 
 async function condividiLink(record) {
     try {
