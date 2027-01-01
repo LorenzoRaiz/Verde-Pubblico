@@ -31,11 +31,22 @@ async function carica() {
         linee = [...xml.getElementsByTagName('trkseg')].map(s => leggi(s, 'trkpt'))
             .concat([leggi(xml, 'rtept')]).filter(l => l.length);
     }
-    if (punto) L.marker(punto).addTo(mappa);
+    if (punto && !linee.length) L.marker(punto).addTo(mappa);
     if (linee.length) {
-        const traccia = L.polyline(linee, { color: '#facc15', weight: 5 }).addTo(mappa);
-        mappa.fitBounds(traccia.getBounds(), { paddingTopLeft: [30, Math.min(300, innerHeight * .4)], paddingBottomRight: [30, 130] });
-        punto = punto || linee[0][0];
+        L.polyline(linee, { color: '#fff', weight: 10 }).addTo(mappa);
+        const traccia = L.polyline(linee, { color: '#1a73e8', weight: 6 }).addTo(mappa);
+        const inizio = linee[0][0], fine = linee.at(-1).at(-1);
+        const segno = (dove, testo, classe) => L.marker(dove, {
+            icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<span class="capo ${classe}">${testo}</span>` })
+        }).addTo(mappa);
+        if (mappa.distance(inizio, fine) < 15) {
+            segno(inizio, 'Inizio e fine', 'via');
+        } else {
+            segno(inizio, 'Inizio', 'via');
+            segno(fine, 'Fine', 'arrivo');
+        }
+        mappa.fitBounds(traccia.getBounds(), { paddingTopLeft: [50, Math.min(300, innerHeight * .4)], paddingBottomRight: [50, 140] });
+        punto = inizio;
     } else if (punto) {
         mappa.setView(punto, 17);
     }

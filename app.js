@@ -207,7 +207,9 @@ function normalizeRecord(rec, idx = 0) {
         photos: rec && Array.isArray(rec.photos) ? rec.photos : [],
         ultimoIntervento: rec && rec.ultimoIntervento ? String(rec.ultimoIntervento) : '',
         intervallo: rec && rec.intervallo > 0 ? Number(rec.intervallo) : 0,
-        fattore: rec && rec.fattore ? String(rec.fattore) : ''
+        fattore: rec && rec.fattore ? String(rec.fattore) : '',
+        gpxData: rec && rec.gpxData ? String(rec.gpxData) : '',
+        gpxNome: rec && rec.gpxNome ? String(rec.gpxNome) : ''
     };
 }
 
@@ -1668,17 +1670,35 @@ renderMapMarkers();
 // ===== LINK PER GLI OPERAI =====
 const chiaveGpx = nome => nome.replace(/[.#$\[\]\/]/g, '_');
 
+// tiene solo le coordinate, al massimo circa 2000 punti
+function compattaGpx(testo) {
+    const xml = new DOMParser().parseFromString(testo, 'application/xml');
+    let seg = [...xml.getElementsByTagName('trkseg')].map(s => [...s.getElementsByTagName('trkpt')]);
+    seg.push([...xml.getElementsByTagName('rtept')]);
+    seg = seg.filter(s => s.length);
+    const passo = Math.ceil(seg.reduce((n, s) => n + s.length, 0) / 2000);
+    if (!seg.length) return '';
+    return '<gpx><trk>' + seg.map(s => '<trkseg>' + s.filter((x, i) => i % passo === 0 || i === s.length - 1)
+        .map(x => `<trkpt lat="${+x.getAttribute('lat')}" lon="${+x.getAttribute('lon')}"/>`).join('') + '</trkseg>').join('') + '</trk></gpx>';
+}
+const tracceNuove = {};
+const salvaSenzaTraccia = saveRecords;
+saveRecords = function () {
+    records.forEach(r => {
+        const nome = (r.gpxLink || '').trim();
+        if (tracceNuove[nome]) { r.gpxData = tracceNuove[nome]; r.gpxNome = nome; }
+        else if (r.gpxNome && r.gpxNome !== nome) { r.gpxData = ''; r.gpxNome = ''; }
+    });
+    salvaSenzaTraccia();
+};
 document.getElementById('sheet-gpx-file').addEventListener('change', async e => {
     const file = e.target.files[0];
     if (!file) return;
-    const testo = await file.text();
-    try {
-        await firebase.database().ref('gpx/' + chiaveGpx(file.name)).set(testo);
-        alert('Traccia caricata online. Ora salva il punto.');
-    } catch (err) {
-        alert('Traccia GPX non salvata online: accedi a Firebase e ricarica il file.');
-    }
-}, { capture: true }); // deve leggere il file prima che il campo venga svuotato
+    const traccia = compattaGpx(await file.text());
+    if (!traccia) return alert('Nel file non c’è nessun percorso.');
+    tracceNuove[file.name] = traccia;
+    alert('Traccia pronta. Ora salva il punto.');
+}, { capture: true });
 
 function chiediGpx(nome) {
     return new Promise(fine => {
@@ -1707,11 +1727,14 @@ async function condividiLink(record) {
         const nomeGpx = (record.gpxLink || '').trim();
         let gpx = '';
         if (nomeGpx && !/^https?:/i.test(nomeGpx)) {
-            gpx = (await db.ref('gpx/' + chiaveGpx(nomeGpx)).once('value')).val();
-            if (!gpx) {
-                gpx = await chiediGpx(nomeGpx);
-                if (!gpx) return;
-                await db.ref('gpx/' + chiaveGpx(nomeGpx)).set(gpx);
+            gpx = record.gpxNome === nomeGpx ? record.gpxData : '';
+            if (!gpx) { // punti caricati con la versione precedente: si chiede una volta sola
+                const vecchia = (await db.ref('gpx/' + chiaveGpx(nomeGpx)).once('value')).val() || await chiediGpx(nomeGpx);
+                if (!vecchia) return;
+                gpx = compattaGpx(vecchia);
+                if (!gpx) return alert('Nel file non c’è nessun percorso.');
+                Object.assign(records.find(r => r.id === record.id) || record, { gpxData: gpx, gpxNome: nomeGpx });
+                saveRecords();
             }
         }
         const { numero, nome, tipologia, frazione, note, lat, lng, googleCoords, gpxLink } = record;
